@@ -55,7 +55,13 @@ func (s *Server) getBusiness(c echo.Context) error {
 }
 func (s *Server) listReviews(c echo.Context) error {
 	page, _ := strconv.Atoi(c.QueryParam("page"))
+	if page < 1 {
+		page = 1
+	}
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
+	if limit < 1 || limit > 100 {
+		limit = 10
+	}
 	return c.JSON(200, map[string]any{"data": s.Businesses.ListReviews(c.Param("id"), page, limit)})
 }
 func (s *Server) createReview(c echo.Context) error {
@@ -67,8 +73,11 @@ func (s *Server) createReview(c echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(400, map[string]string{"error": "invalid request"})
 	}
+	if req.UserID == "" {
+		return c.JSON(400, map[string]string{"error": "user_id is required"})
+	}
 	r, err := s.Businesses.CreateReview(c.Request().Context(), c.Param("id"), req.UserID, req.Rating, req.Body)
-	if errors.Is(err, service.ErrInvalidRating) {
+	if errors.Is(err, service.ErrInvalidRating) || errors.Is(err, service.ErrMissingUserID) {
 		return c.JSON(400, map[string]string{"error": err.Error()})
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -116,13 +125,9 @@ func (s *Server) initializeSubscription(c echo.Context) error {
 	return c.JSON(200, resp)
 }
 func (s *Server) webhook(c echo.Context) error {
-	n := c.Request().ContentLength
-	if n < 0 {
-		n = 0
-	}
-	body := make([]byte, n)
-	_, err := c.Request().Body.Read(body)
-	if err != nil && err != io.EOF {
+	// Task 5: use io.LimitReader and io.ReadAll to avoid memory exhaustion from huge payloads
+	body, err := io.ReadAll(io.LimitReader(c.Request().Body, 1<<20)) // max 1MB
+	if err != nil {
 		return c.JSON(400, map[string]string{"error": "could not read body"})
 	}
 	if err := s.Subscriptions.HandleWebhook(c.Request().Context(), body, c.Request().Header.Get("x-paystack-signature")); err != nil {

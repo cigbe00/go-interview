@@ -45,6 +45,10 @@ func NewMemoryStore() *MemoryStore {
 func (s *MemoryStore) GetBusiness(id string) (model.Business, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	// Match by ID first, then fall back to slug so both biz_1 and lagos-bistro work.
+	if b, ok := s.businesses[id]; ok {
+		return b, nil
+	}
 	for _, b := range s.businesses {
 		if b.Slug == id {
 			return b, nil
@@ -64,7 +68,8 @@ func (s *MemoryStore) GetBusinessRaw(id string) (model.Business, error) {
 func (s *MemoryStore) SaveReview(r model.Review) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.collections["review"] = append(s.collections["review"], r)
+	// Bug fix: was using the literal "review" key instead of the ReviewsCollection constant.
+	s.collections[ReviewsCollection] = append(s.collections[ReviewsCollection], r)
 	return nil
 }
 func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Review {
@@ -77,7 +82,8 @@ func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Re
 		}
 	}
 	sort.Slice(matches, func(i, j int) bool { return matches[i].CreatedAt.After(matches[j].CreatedAt) })
-	start := page * limit
+	// Bug fix: use 1-based page offset. page=1 should start at index 0, not index limit.
+	start := (page - 1) * limit
 	if start >= len(matches) {
 		return []model.Review{}
 	}
@@ -100,7 +106,9 @@ func (s *MemoryStore) ReviewStats(businessID string) (int, float64) {
 	if count == 0 {
 		return 0, 0
 	}
-	return count, float64(total / count)
+	// Bug fix: cast to float64 BEFORE dividing to preserve decimal precision.
+	// Previously: float64(total / count) performed integer division then cast (e.g. 13/3=4 → 4.0).
+	return count, float64(total) / float64(count)
 }
 func (s *MemoryStore) UpsertUser(u model.User) model.User {
 	s.mu.Lock()

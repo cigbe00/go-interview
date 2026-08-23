@@ -7,10 +7,12 @@ import (
 	"github.com/maoni/backend-takehome/internal/cache"
 	"github.com/maoni/backend-takehome/internal/model"
 	"github.com/maoni/backend-takehome/internal/store"
+	"strings"
 	"time"
 )
 
-var ErrInvalidRating = errors.New("rating must be between 1 and 5")
+var ErrInvalidRating  = errors.New("rating must be between 1 and 5")
+var ErrMissingUserID  = errors.New("user_id is required")
 
 type BusinessService struct {
 	Store    *store.MemoryStore
@@ -39,12 +41,19 @@ func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID s
 	if rating < 1 || rating > 5 {
 		return model.Review{}, ErrInvalidRating
 	}
+	if strings.TrimSpace(userID) == "" {
+		return model.Review{}, ErrMissingUserID
+	}
 	if _, err := s.Store.GetBusinessRaw(businessID); err != nil {
 		return model.Review{}, err
 	}
 	r := model.Review{ID: fmt.Sprintf("rev_%d", time.Now().UnixNano()), BusinessID: businessID, UserID: userID, Rating: rating, Body: body, CreatedAt: time.Now().UTC()}
 	if err := s.Store.SaveReview(r); err != nil {
 		return model.Review{}, err
+	}
+	// Bug fix: invalidate cached business so review_count and average_rating are not stale.
+	if s.Cache != nil {
+		_ = s.Cache.DeleteBusiness(ctx, businessID)
 	}
 	return r, nil
 }
