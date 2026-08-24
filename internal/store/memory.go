@@ -109,18 +109,30 @@ func (s *MemoryStore) ReviewStats(businessID string) (int, float64) {
 func (s *MemoryStore) UpsertUser(u model.User) model.User {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for email, existing := range s.users {
-		if existing.GoogleID != "" && u.GoogleID != "" && existing.GoogleID == u.GoogleID {
+	if u.GoogleID != "" {
+		for key, existing := range s.users {
+			if existing.GoogleID != u.GoogleID {
+				continue
+			}
+			existing.Email = u.Email
+			existing.Name = u.Name
+			if key != u.GoogleID {
+				delete(s.users, key)
+			}
+			s.users[u.GoogleID] = existing
 			return existing
 		}
-		if email == u.Email {
-			return existing
-		}
+	} else if existing, ok := s.users[u.Email]; ok {
+		return existing
 	}
 	if u.ID == "" {
 		u.ID = "user_" + time.Now().Format("150405.000000")
 	}
-	s.users[u.Email] = u
+	key := u.Email
+	if u.GoogleID != "" {
+		key = u.GoogleID
+	}
+	s.users[key] = u
 	return u
 }
 func (s *MemoryStore) PutSubscription(sub model.Subscription) {

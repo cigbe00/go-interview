@@ -95,3 +95,20 @@ func TestListReviewsPageOneDoesNotSkipRecords(t *testing.T) {
 		t.Fatalf("page 2 = %+v, want rev_1", got)
 	}
 }
+
+func TestUpsertUserIdentifiesByGoogleID(t *testing.T) {
+	st := store.NewMemoryStore()
+	first := st.UpsertUser(model.User{Email: "a@example.com", Name: "A", GoogleID: "sub-1"})
+	second := st.UpsertUser(model.User{Email: "b@example.com", Name: "B", GoogleID: "sub-1"})
+	if first.ID != second.ID {
+		t.Fatalf("same google subject created different users %q %q", first.ID, second.ID)
+	}
+	if second.Email != "b@example.com" || second.Name != "B" {
+		t.Fatalf("expected updated profile, got %+v", second)
+	}
+
+	other := st.UpsertUser(model.User{Email: "a@example.com", Name: "C", GoogleID: "sub-2"})
+	if other.ID == first.ID {
+		t.Fatal("different google subject reused the existing user")
+	}
+}
