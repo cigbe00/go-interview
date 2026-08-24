@@ -15,3 +15,16 @@ func TestSeededBusinessExistsInRawStore(t *testing.T) {
 		t.Fatalf("unexpected %+v", b)
 	}
 }
+
+func TestSeededUsersExistForReviewAuthors(t *testing.T) {
+	st := store.NewMemoryStore()
+	users, err := st.GetUsers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"user_1", "user_2", "user_3"} {
+		if _, ok := users[id]; !ok {
+			t.Fatalf("missing seeded user %s", id)
+		}
+	}
+}

@@ -22,7 +22,9 @@ func (NoopBusinessCache) SetBusiness(context.Context, model.Business, time.Durat
 }
 func (NoopBusinessCache) DeleteBusiness(context.Context, string) error { return nil }
 
-type MemoryBusinessCache struct{ Items map[string]model.Business }
+type MemoryBusinessCache struct {
+	Items map[string]model.Business
+}
 
 func NewMemoryBusinessCache() *MemoryBusinessCache {
 	return &MemoryBusinessCache{Items: map[string]model.Business{}}

@@ -38,8 +38,40 @@ func NewMemoryStore() *MemoryStore {
 			{ID: "rev_2", BusinessID: "biz_1", UserID: "user_2", Rating: 4, Body: "Very good", CreatedAt: now.Add(-time.Hour)},
 			{ID: "rev_3", BusinessID: "biz_1", UserID: "user_3", Rating: 4, Body: "Good", CreatedAt: now},
 		}},
-		users: map[string]model.User{}, subscriptions: map[string]model.Subscription{}, processedEvents: map[string]struct{}{},
+		users: map[string]model.User{
+			"user_1": {
+				ID:       "user_1",
+				Email:    "user_1@sample.com",
+				Name:     "User One",
+				GoogleID: "test_1_id",
+			},
+			"user_2": {
+				ID:       "user_2",
+				Email:    "user_2@sample.com",
+				Name:     "User Two",
+				GoogleID: "test_2_id",
+			},
+			"user_3": {
+				ID:       "user_3",
+				Email:    "user_3@sample.com",
+				Name:     "User Three",
+				GoogleID: "test_3_id",
+			},
+		},
+		subscriptions: map[string]model.Subscription{},
+		processedEvents: map[string]struct{}{},
 	}
+}
+
+func (s *MemoryStore) GetUsers() (map[string]model.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	users := make(map[string]model.User, len(s.users))
+	for id, user := range s.users {
+		users[id] = user
+	}
+	return users, nil
 }
 
 func (s *MemoryStore) GetBusiness(id string) (model.Business, error) {
