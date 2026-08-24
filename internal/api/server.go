@@ -2,10 +2,11 @@ package api
 
 import (
 	"errors"
-	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -21,19 +22,52 @@ type Server struct {
 	Auth          *service.AuthService
 	Subscriptions *service.SubscriptionService
 	RedisHealthy  func() bool
+	Logger        *slog.Logger
 }
 
-func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool, allowedOrigins []string) *Server {
+func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool, allowedOrigins []string, logger *slog.Logger) *Server {
+	if logger == nil {
+		logger = slog.Default()
+	}
 	e := echo.New()
+	e.Use(middleware.RequestID())
+	e.Use(requestLogger(logger))
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
 		AllowHeaders:     []string{echo.HeaderAccept, echo.HeaderAuthorization, echo.HeaderContentType, echo.HeaderOrigin, echo.HeaderXRequestedWith},
 		AllowCredentials: true,
 	}))
-	srv := &Server{Echo: e, Businesses: b, Auth: a, Subscriptions: s, RedisHealthy: redisHealthy}
+	srv := &Server{Echo: e, Businesses: b, Auth: a, Subscriptions: s, RedisHealthy: redisHealthy, Logger: logger}
 	srv.routes()
 	return srv
+}
+
+func requestLogger(logger *slog.Logger) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			started := time.Now()
+			err := next(c)
+			attrs := []any{
+				"request_id", c.Response().Header().Get(echo.HeaderXRequestID),
+				"method", c.Request().Method,
+				"path", c.Path(),
+				"status", c.Response().Status,
+				"duration_ms", time.Since(started).Milliseconds(),
+			}
+			if err != nil {
+				attrs = append(attrs, "error", err.Error())
+				logger.ErrorContext(c.Request().Context(), "request failed", attrs...)
+			} else if c.Response().Status >= http.StatusInternalServerError {
+				logger.ErrorContext(c.Request().Context(), "request completed", attrs...)
+			} else if c.Response().Status >= http.StatusBadRequest {
+				logger.WarnContext(c.Request().Context(), "request completed", attrs...)
+			} else {
+				logger.InfoContext(c.Request().Context(), "request completed", attrs...)
+			}
+			return err
+		}
+	}
 }
 func (s *Server) routes() {
 	s.Echo.GET("/health", func(c echo.Context) error {
@@ -120,7 +154,7 @@ func (s *Server) initializeSubscription(c echo.Context) error {
 		return c.JSON(400, map[string]string{"error": err.Error()})
 	}
 	if err != nil {
-		fmt.Println(err)
+		s.Logger.ErrorContext(c.Request().Context(), "paystack initialization failed", "user_id", req.UserID, "plan_code", req.PlanCode, "error", err)
 		return c.JSON(502, map[string]string{"error": err.Error()})
 	}
 	return c.JSON(200, resp)
@@ -132,8 +166,10 @@ func (s *Server) webhook(c echo.Context) error {
 	}
 	if err := s.Subscriptions.HandleWebhook(c.Request().Context(), body, c.Request().Header.Get("x-paystack-signature")); err != nil {
 		if errors.Is(err, payments.ErrInvalidSignature) {
+			s.Logger.WarnContext(c.Request().Context(), "paystack webhook signature rejected")
 			return c.JSON(401, map[string]string{"error": "invalid signature"})
 		}
+		s.Logger.WarnContext(c.Request().Context(), "paystack webhook rejected", "error", err)
 		return c.JSON(400, map[string]string{"error": err.Error()})
 	}
 	return c.NoContent(200)

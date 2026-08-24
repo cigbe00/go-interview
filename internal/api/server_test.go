@@ -9,7 +9,7 @@ import (
 )
 
 func TestConfiguredOriginIsAllowed(t *testing.T) {
-	server := New(nil, nil, nil, nil, []string{"https://app.example.com"})
+	server := New(nil, nil, nil, nil, []string{"https://app.example.com"}, nil)
 	req := httptest.NewRequest(http.MethodOptions, "/api/v1/businesses/biz_1", nil)
 	req.Header.Set(echo.HeaderOrigin, "https://app.example.com")
 	req.Header.Set(echo.HeaderAccessControlRequestMethod, http.MethodGet)
@@ -26,7 +26,7 @@ func TestConfiguredOriginIsAllowed(t *testing.T) {
 }
 
 func TestUnconfiguredOriginIsRejected(t *testing.T) {
-	server := New(nil, nil, nil, nil, []string{"https://app.example.com"})
+	server := New(nil, nil, nil, nil, []string{"https://app.example.com"}, nil)
 	req := httptest.NewRequest(http.MethodOptions, "/api/v1/businesses/biz_1", nil)
 	req.Header.Set(echo.HeaderOrigin, "https://evil.example.com")
 	req.Header.Set(echo.HeaderAccessControlRequestMethod, http.MethodGet)

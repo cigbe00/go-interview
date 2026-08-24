@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
-	"log"
+	"errors"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/maoni/backend-takehome/internal/api"
@@ -17,6 +19,8 @@ import (
 )
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
 	cfg := config.Load()
 	st := store.NewMemoryStore()
 
@@ -27,13 +31,13 @@ func main() {
 	err := rc.Ping(pingCtx)
 	cancel()
 	if err != nil {
-		log.Printf("redis unavailable at %s; continuing without cache: %v", cfg.RedisAddr, err)
+		logger.Warn("redis unavailable; continuing without cache", "address", cfg.RedisAddr, "error", err)
 		_ = rc.Close()
 	} else {
 		redisConnected = true
 		businessCache = rc
 		defer rc.Close()
-		log.Printf("connected to local redis at %s", cfg.RedisAddr)
+		logger.Info("redis connected", "address", cfg.RedisAddr)
 	}
 
 	redisHealthy := func() bool {
@@ -50,16 +54,20 @@ func main() {
 	paystack := &payments.PaystackClient{SecretKey: cfg.PaystackSecretKey, BaseURL: cfg.PaystackBaseURL, HTTPClient: httpClient}
 
 	srv := api.New(
-		&service.BusinessService{Store: st, Cache: businessCache, CacheTTL: cfg.RedisBusinessTTL},
+		&service.BusinessService{Store: st, Cache: businessCache, CacheTTL: cfg.RedisBusinessTTL, Logger: logger},
 		&service.AuthService{Store: st, Verifier: google},
-		&service.SubscriptionService{Store: st, Provider: paystack},
+		&service.SubscriptionService{Store: st, Provider: paystack, Logger: logger},
 		redisHealthy,
 		cfg.AllowedOrigins,
+		logger,
 	)
 	srv.Echo.Server.ReadHeaderTimeout = 5 * time.Second
 	srv.Echo.Server.ReadTimeout = 10 * time.Second
 	srv.Echo.Server.WriteTimeout = 10 * time.Second
 
-	log.Printf("Maoni take-home API listening on :%s", cfg.Port)
-	srv.Echo.Logger.Fatal(srv.Echo.Start(":" + cfg.Port))
+	logger.Info("api starting", "port", cfg.Port)
+	if err := srv.Echo.Start(":" + cfg.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		logger.Error("api stopped unexpectedly", "error", err)
+		os.Exit(1)
+	}
 }

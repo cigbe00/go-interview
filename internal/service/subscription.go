@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ var ErrInvalidSubscriptionRequest = errors.New("invalid subscription request")
 type SubscriptionService struct {
 	Store    *store.MemoryStore
 	Provider payments.Provider
+	Logger   *slog.Logger
 }
 
 func (s *SubscriptionService) Initialize(ctx context.Context, userID, email, plan string, amount int64) (payments.InitializeResponse, error) {
@@ -39,9 +41,12 @@ func (s *SubscriptionService) HandleWebhook(ctx context.Context, body []byte, si
 	if err != nil {
 		return err
 	}
-	_, err = s.Store.ApplySubscriptionEvent(event.ID, event.Reference, model.Subscription{UserID: event.UserID, Status: event.Status, Reference: event.Reference, PlanCode: event.PlanCode, LastEventID: event.ID, UpdatedAt: time.Now().UTC()})
+	applied, err := s.Store.ApplySubscriptionEvent(event.ID, event.Reference, model.Subscription{UserID: event.UserID, Status: event.Status, Reference: event.Reference, PlanCode: event.PlanCode, LastEventID: event.ID, UpdatedAt: time.Now().UTC()})
 	if err != nil {
 		return fmt.Errorf("webhook does not match a pending subscription: %w", err)
+	}
+	if s.Logger != nil {
+		s.Logger.InfoContext(ctx, "paystack webhook processed", "event_id", event.ID, "reference", event.Reference, "user_id", event.UserID, "applied", applied)
 	}
 	return nil
 }

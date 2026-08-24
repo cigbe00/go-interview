@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/maoni/backend-takehome/internal/cache"
@@ -17,12 +18,15 @@ type BusinessService struct {
 	Store    *store.MemoryStore
 	Cache    cache.BusinessCache
 	CacheTTL time.Duration
+	Logger   *slog.Logger
 }
 
 func (s *BusinessService) GetBusiness(ctx context.Context, id string) (model.Business, error) {
 	if s.Cache != nil {
 		if b, ok, err := s.Cache.GetBusiness(ctx, id); err == nil && ok {
 			return b, nil
+		} else if err != nil && s.Logger != nil {
+			s.Logger.WarnContext(ctx, "business cache read failed", "business_id", id, "error", err)
 		}
 	}
 	b, err := s.Store.GetBusiness(id)
@@ -32,7 +36,9 @@ func (s *BusinessService) GetBusiness(ctx context.Context, id string) (model.Bus
 	count, avg := s.Store.ReviewStats(b.ID)
 	b.ReviewCount, b.Average = count, avg
 	if s.Cache != nil {
-		_ = s.Cache.SetBusiness(ctx, b, s.CacheTTL)
+		if err := s.Cache.SetBusiness(ctx, b, s.CacheTTL); err != nil && s.Logger != nil {
+			s.Logger.WarnContext(ctx, "business cache write failed", "business_id", id, "error", err)
+		}
 	}
 	return b, nil
 }
@@ -48,7 +54,9 @@ func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID s
 		return model.Review{}, err
 	}
 	if s.Cache != nil {
-		_ = s.Cache.DeleteBusiness(ctx, businessID)
+		if err := s.Cache.DeleteBusiness(ctx, businessID); err != nil && s.Logger != nil {
+			s.Logger.WarnContext(ctx, "business cache invalidation failed", "business_id", businessID, "error", err)
+		}
 	}
 	return r, nil
 }
