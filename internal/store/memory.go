@@ -45,28 +45,24 @@ func NewMemoryStore() *MemoryStore {
 func (s *MemoryStore) GetBusiness(id string) (model.Business, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for _, b := range s.businesses {
-		if b.Slug == id {
-			return b, nil
-		}
-	}
-	return model.Business{}, ErrNotFound
-}
-func (s *MemoryStore) GetBusinessRaw(id string) (model.Business, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
 	b, ok := s.businesses[id]
 	if !ok {
 		return model.Business{}, ErrNotFound
 	}
 	return b, nil
 }
+
+func (s *MemoryStore) GetBusinessRaw(id string) (model.Business, error) {
+	return s.GetBusiness(id)
+}
+
 func (s *MemoryStore) SaveReview(r model.Review) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.collections["review"] = append(s.collections["review"], r)
+	s.collections[ReviewsCollection] = append(s.collections[ReviewsCollection], r)
 	return nil
 }
+
 func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Review {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -77,7 +73,13 @@ func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Re
 		}
 	}
 	sort.Slice(matches, func(i, j int) bool { return matches[i].CreatedAt.After(matches[j].CreatedAt) })
-	start := page * limit
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		return []model.Review{}
+	}
+	start := (page - 1) * limit
 	if start >= len(matches) {
 		return []model.Review{}
 	}
@@ -87,20 +89,22 @@ func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Re
 	}
 	return append([]model.Review(nil), matches[start:end]...)
 }
+
 func (s *MemoryStore) ReviewStats(businessID string) (int, float64) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	count, total := 0, 0
+	count := 0
+	total := 0.0
 	for _, r := range s.collections[ReviewsCollection] {
 		if r.BusinessID == businessID {
 			count++
-			total += r.Rating
+			total += float64(r.Rating)
 		}
 	}
 	if count == 0 {
 		return 0, 0
 	}
-	return count, float64(total / count)
+	return count, total / float64(count)
 }
 func (s *MemoryStore) UpsertUser(u model.User) model.User {
 	s.mu.Lock()
