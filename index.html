@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google Auth Test</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body style="font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; background-color: #f8f9fa;">
+
+  <div style="text-align: center; background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+    <h2>Welcome</h2>
+    <p>Sign up or Sign in with your Google account</p>
+
+    <div id="g_id_onload"
+         data-client_id="YOUR_GOOGLE_CLIENT_.apps.googleusercontent.com"
+         data-callback="handleCredentialResponse"
+         data-auto_select="false">
+    </div>
+
+    <div class="g_id_signin" 
+         data-type="standard" 
+         data-shape="rectangular" 
+         data-theme="outline" 
+         data-text="signin_with" 
+         data-size="large" 
+         data-logo_alignment="left">
+    </div>
+
+    <div id="status-output" style="margin-top: 1.5rem; text-align: left; font-family: monospace; font-size: 14px;"></div>
+  </div>
+
+  <script>
+    async function handleCredentialResponse(response) {
+      const output = document.getElementById('status-output');
+      output.style.color = '#333';
+      output.innerText = "Verifying with server...";
+
+      try {
+        const res = await fetch('http://localhost:8080/api/v1/auth/google', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ id_token: response.credential })
+        });
+
+        const data = await res.json();
+
+        if (res.ok) {
+          output.style.color = 'green';
+          output.innerText = "Success!\n" + JSON.stringify(data, null, 2);
+        } else {
+          output.style.color = 'red';
+          output.innerText = "Error (" + res.status + "):\n" + JSON.stringify(data, null, 2);
+        }
+      } catch (err) {
+        output.style.color = 'red';
+        output.innerText = "Network Error: Could not reach backend server.";
+        console.error(err);
+      }
+    }
+  </script>
+</body>
+</html>

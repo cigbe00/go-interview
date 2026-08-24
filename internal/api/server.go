@@ -2,14 +2,16 @@ package api
 
 import (
 	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
 	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 	"github.com/maoni/backend-takehome/internal/auth"
 	"github.com/maoni/backend-takehome/internal/payments"
 	"github.com/maoni/backend-takehome/internal/service"
 	"github.com/maoni/backend-takehome/internal/store"
-	"io"
-	"net/http"
-	"strconv"
 )
 
 type Server struct {
@@ -22,6 +24,12 @@ type Server struct {
 
 func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool) *Server {
 	e := echo.New()
+	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+		AllowOrigins:     []string{"http://localhost:3000"},
+		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
+		AllowHeaders:     []string{echo.HeaderAccept, echo.HeaderAuthorization, echo.HeaderContentType, echo.HeaderOrigin, echo.HeaderXRequestedWith},
+		AllowCredentials: true,
+	}))
 	srv := &Server{Echo: e, Businesses: b, Auth: a, Subscriptions: s, RedisHealthy: redisHealthy}
 	srv.routes()
 	return srv
