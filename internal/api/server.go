@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -119,18 +120,14 @@ func (s *Server) initializeSubscription(c echo.Context) error {
 		return c.JSON(400, map[string]string{"error": err.Error()})
 	}
 	if err != nil {
+		fmt.Println(err)
 		return c.JSON(502, map[string]string{"error": err.Error()})
 	}
 	return c.JSON(200, resp)
 }
 func (s *Server) webhook(c echo.Context) error {
-	n := c.Request().ContentLength
-	if n < 0 {
-		n = 0
-	}
-	body := make([]byte, n)
-	_, err := c.Request().Body.Read(body)
-	if err != nil && err != io.EOF {
+	body, err := io.ReadAll(io.LimitReader(c.Request().Body, 1<<20))
+	if err != nil {
 		return c.JSON(400, map[string]string{"error": "could not read body"})
 	}
 	if err := s.Subscriptions.HandleWebhook(c.Request().Context(), body, c.Request().Header.Get("x-paystack-signature")); err != nil {

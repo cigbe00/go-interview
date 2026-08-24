@@ -194,6 +194,8 @@ Requirements:
 
 You may implement only the webhook event types necessary to demonstrate a sound subscription/payment flow; document what additional events you would support in production.
 
+This implementation handles `charge.success`. In production it should also normalize subscription creation, renewal/charge failures, disablement/cancellation, and plan changes.
+
 ---
 
 ## Task 5 — Improve API robustness where appropriate

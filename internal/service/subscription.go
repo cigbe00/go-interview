@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/maoni/backend-takehome/internal/model"
 	"github.com/maoni/backend-takehome/internal/payments"
 	"github.com/maoni/backend-takehome/internal/store"
-	"strings"
-	"time"
 )
 
 var ErrInvalidSubscriptionRequest = errors.New("invalid subscription request")
@@ -19,10 +20,10 @@ type SubscriptionService struct {
 }
 
 func (s *SubscriptionService) Initialize(ctx context.Context, userID, email, plan string, amount int64) (payments.InitializeResponse, error) {
-	if strings.TrimSpace(userID) == "" || strings.TrimSpace(email) == "" || amount < 0 {
+	if strings.TrimSpace(userID) == "" || strings.TrimSpace(email) == "" || strings.TrimSpace(plan) == "" || amount <= 0 {
 		return payments.InitializeResponse{}, ErrInvalidSubscriptionRequest
 	}
-	ref := fmt.Sprintf("maoni_%s_%d", userID, time.Now().UnixNano())
+	ref := fmt.Sprintf("maoni-%d", time.Now().UnixNano())
 	resp, err := s.Provider.Initialize(ctx, payments.InitializeRequest{UserID: userID, Email: email, Amount: amount, PlanCode: plan, Reference: ref})
 	if err != nil {
 		return payments.InitializeResponse{}, err
@@ -38,10 +39,9 @@ func (s *SubscriptionService) HandleWebhook(ctx context.Context, body []byte, si
 	if err != nil {
 		return err
 	}
-	if !s.Store.MarkEventProcessed(event.ID) {
-		return nil
+	_, err = s.Store.ApplySubscriptionEvent(event.ID, event.Reference, model.Subscription{UserID: event.UserID, Status: event.Status, Reference: event.Reference, PlanCode: event.PlanCode, LastEventID: event.ID, UpdatedAt: time.Now().UTC()})
+	if err != nil {
+		return fmt.Errorf("webhook does not match a pending subscription: %w", err)
 	}
-	userID := event.Email
-	s.Store.PutSubscription(model.Subscription{UserID: userID, Status: event.Status, Reference: event.Reference, PlanCode: event.PlanCode, LastEventID: event.ID, UpdatedAt: time.Now().UTC()})
 	return nil
 }

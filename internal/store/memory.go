@@ -178,3 +178,19 @@ func (s *MemoryStore) MarkEventProcessed(id string) bool {
 	s.processedEvents[id] = struct{}{}
 	return true
 }
+
+// ApplySubscriptionEvent atomically deduplicates and updates a pending subscription.
+func (s *MemoryStore) ApplySubscriptionEvent(eventID, expectedReference string, sub model.Subscription) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.processedEvents[eventID]; ok {
+		return false, nil
+	}
+	current, ok := s.subscriptions[sub.UserID]
+	if !ok || current.Reference != expectedReference {
+		return false, ErrNotFound
+	}
+	s.subscriptions[sub.UserID] = sub
+	s.processedEvents[eventID] = struct{}{}
+	return true, nil
+}
