@@ -54,6 +54,7 @@ func main() {
 		&service.AuthService{Store: st, Verifier: google},
 		&service.SubscriptionService{Store: st, Provider: paystack},
 		redisHealthy,
+		cfg.AllowedOrigins,
 	)
 	srv.Echo.Server.ReadHeaderTimeout = 5 * time.Second
 	srv.Echo.Server.ReadTimeout = 10 * time.Second

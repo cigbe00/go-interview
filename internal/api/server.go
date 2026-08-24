@@ -23,10 +23,10 @@ type Server struct {
 	RedisHealthy  func() bool
 }
 
-func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool) *Server {
+func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool, allowedOrigins []string) *Server {
 	e := echo.New()
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins:     []string{"http://localhost:3000"},
+		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
 		AllowHeaders:     []string{echo.HeaderAccept, echo.HeaderAuthorization, echo.HeaderContentType, echo.HeaderOrigin, echo.HeaderXRequestedWith},
 		AllowCredentials: true,

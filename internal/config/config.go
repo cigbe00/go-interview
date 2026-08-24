@@ -10,6 +10,7 @@ import (
 
 type Config struct {
 	Port               string
+	AllowedOrigins     []string
 	RedisAddr          string
 	RedisPassword      string
 	RedisDB            int
@@ -25,6 +26,7 @@ func Load() Config {
 	_ = loadDotEnv(".env")
 	return Config{
 		Port:               env("PORT", "8080"),
+		AllowedOrigins:     envList("ALLOWED_ORIGINS", []string{"http://localhost:3000"}),
 		RedisAddr:          env("REDIS_ADDR", "localhost:6379"),
 		RedisPassword:      os.Getenv("REDIS_PASSWORD"),
 		RedisDB:            envInt("REDIS_DB", 0),
@@ -35,6 +37,30 @@ func Load() Config {
 		PaystackBaseURL:    env("PAYSTACK_BASE_URL", "https://api.paystack.co"),
 		PaystackTimeout:    time.Duration(envInt("PAYSTACK_HTTP_TIMEOUT_SECONDS", 5)) * time.Second,
 	}
+}
+
+func envList(k string, defaults []string) []string {
+	value := strings.TrimSpace(os.Getenv(k))
+	if value == "" {
+		return append([]string(nil), defaults...)
+	}
+	seen := make(map[string]struct{})
+	values := make([]string, 0)
+	for _, item := range strings.Split(value, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if _, exists := seen[item]; exists {
+			continue
+		}
+		seen[item] = struct{}{}
+		values = append(values, item)
+	}
+	if len(values) == 0 {
+		return append([]string(nil), defaults...)
+	}
+	return values
 }
 
 func env(k, d string) string {
