@@ -101,12 +101,16 @@ func TestGoogleVerifierInvalidTokenStatus(t *testing.T) {
 }
 
 func TestGoogleVerifierProviderFailureStatus(t *testing.T) {
-	v := newVerifier(t, func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "unavailable", http.StatusBadGateway)
-	})
-	_, err := v.Verify(context.Background(), "id-token")
-	if !errors.Is(err, auth.ErrProviderUnavailable) {
-		t.Fatalf("got %v, want ErrProviderUnavailable", err)
+	for _, status := range []int{http.StatusBadGateway, http.StatusTooManyRequests, http.StatusRequestTimeout} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			v := newVerifier(t, func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "unavailable", status)
+			})
+			_, err := v.Verify(context.Background(), "id-token")
+			if !errors.Is(err, auth.ErrProviderUnavailable) {
+				t.Fatalf("status %d: got %v, want ErrProviderUnavailable", status, err)
+			}
+		})
 	}
 }
 

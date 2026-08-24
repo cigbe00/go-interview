@@ -87,6 +87,9 @@ func (g *GoogleVerifier) Verify(ctx context.Context, idToken string) (Identity, 
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		if providerHTTPStatus(resp.StatusCode) {
+			return Identity{}, ErrProviderUnavailable
+		}
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
 			return Identity{}, ErrInvalidToken
 		}
@@ -129,6 +132,10 @@ func (g *GoogleVerifier) tokenInfoURL() string {
 		return u
 	}
 	return defaultTokenInfoURL
+}
+
+func providerHTTPStatus(code int) bool {
+	return code >= 500 || code == http.StatusTooManyRequests || code == http.StatusRequestTimeout
 }
 
 func validGoogleIssuer(iss string) bool {
