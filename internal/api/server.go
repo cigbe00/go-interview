@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"github.com/labstack/echo/v4/middleware"
+
 )
 
 type Server struct {
@@ -20,8 +22,18 @@ type Server struct {
 	RedisHealthy  func() bool
 }
 
+const (
+	defaultPage  = 1
+	defaultLimit = 10
+	maxLimit     = 100
+)
+
 func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool) *Server {
 	e := echo.New()
+	e.Use(middleware.Recover())
+	e.Use(middleware.RequestID())
+	e.Use(middleware.Logger())
+
 	srv := &Server{Echo: e, Businesses: b, Auth: a, Subscriptions: s, RedisHealthy: redisHealthy}
 	srv.routes()
 	return srv
@@ -53,11 +65,22 @@ func (s *Server) getBusiness(c echo.Context) error {
 	}
 	return c.JSON(200, b)
 }
+
 func (s *Server) listReviews(c echo.Context) error {
-	page, _ := strconv.Atoi(c.QueryParam("page"))
-	limit, _ := strconv.Atoi(c.QueryParam("limit"))
+	page, err := strconv.Atoi(c.QueryParam("page"))
+	if err != nil || page < 1 {
+		page = defaultPage
+	}
+	limit, err := strconv.Atoi(c.QueryParam("limit"))
+	if err != nil || limit < 1 {
+		limit = defaultLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
 	return c.JSON(200, map[string]any{"data": s.Businesses.ListReviews(c.Param("id"), page, limit)})
 }
+
 func (s *Server) createReview(c echo.Context) error {
 	var req struct {
 		UserID string `json:"user_id"`
@@ -116,13 +139,8 @@ func (s *Server) initializeSubscription(c echo.Context) error {
 	return c.JSON(200, resp)
 }
 func (s *Server) webhook(c echo.Context) error {
-	n := c.Request().ContentLength
-	if n < 0 {
-		n = 0
-	}
-	body := make([]byte, n)
-	_, err := c.Request().Body.Read(body)
-	if err != nil && err != io.EOF {
+	body, err := io.ReadAll(c.Request().Body)
+	if err != nil {
 		return c.JSON(400, map[string]string{"error": "could not read body"})
 	}
 	if err := s.Subscriptions.HandleWebhook(c.Request().Context(), body, c.Request().Header.Get("x-paystack-signature")); err != nil {
@@ -133,6 +151,7 @@ func (s *Server) webhook(c echo.Context) error {
 	}
 	return c.NoContent(200)
 }
+
 func (s *Server) getSubscription(c echo.Context) error {
 	sub, err := s.Subscriptions.Store.GetSubscription(c.Param("userID"))
 	if errors.Is(err, store.ErrNotFound) {
