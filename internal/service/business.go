@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/maoni/backend-takehome/internal/cache"
 	"github.com/maoni/backend-takehome/internal/model"
 	"github.com/maoni/backend-takehome/internal/store"
-	"time"
 )
 
 var ErrInvalidRating = errors.New("rating must be between 1 and 5")
+var ErrInvalidReview = errors.New("user_id is required")
 
 type BusinessService struct {
 	Store    *store.MemoryStore
@@ -39,6 +42,9 @@ func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID s
 	if rating < 1 || rating > 5 {
 		return model.Review{}, ErrInvalidRating
 	}
+	if strings.TrimSpace(userID) == "" {
+		return model.Review{}, ErrInvalidReview
+	}
 	b, err := s.Store.GetBusinessRaw(businessID)
 	if err != nil {
 		return model.Review{}, err
@@ -52,12 +58,16 @@ func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID s
 	}
 	return r, nil
 }
-func (s *BusinessService) ListReviews(businessID string, page, limit int) []model.Review {
+
+func (s *BusinessService) ListReviews(ctx context.Context, businessID string, page, limit int) ([]model.Review, error) {
+	if _, err := s.Store.GetBusiness(businessID); err != nil {
+		return nil, err
+	}
 	if page < 1 {
 		page = 1
 	}
 	if limit < 1 || limit > 100 {
 		limit = 10
 	}
-	return s.Store.ListReviews(businessID, page, limit)
+	return s.Store.ListReviews(businessID, page, limit), nil
 }

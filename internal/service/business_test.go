@@ -66,12 +66,31 @@ func TestCreateReviewUpdatesBusinessAggregates(t *testing.T) {
 
 func TestListReviewsFirstPageDoesNotSkip(t *testing.T) {
 	svc := service.BusinessService{Store: store.NewMemoryStore()}
-	got := svc.ListReviews("biz_1", 1, 2)
+	got, err := svc.ListReviews(context.Background(), "biz_1", 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2", len(got))
 	}
 	if got[0].ID != "rev_3" || got[1].ID != "rev_2" {
 		t.Fatalf("got %+v, want rev_3 then rev_2", got)
+	}
+}
+
+func TestListReviewsUnknownBusiness(t *testing.T) {
+	svc := service.BusinessService{Store: store.NewMemoryStore()}
+	_, err := svc.ListReviews(context.Background(), "missing", 1, 10)
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("got %v, want ErrNotFound", err)
+	}
+}
+
+func TestCreateReviewRequiresUserID(t *testing.T) {
+	svc := service.BusinessService{Store: store.NewMemoryStore()}
+	_, err := svc.CreateReview(context.Background(), "biz_1", "  ", 5, "Great place")
+	if !errors.Is(err, service.ErrInvalidReview) {
+		t.Fatalf("got %v, want ErrInvalidReview", err)
 	}
 }
 

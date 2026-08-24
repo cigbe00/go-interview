@@ -2,14 +2,16 @@ package api
 
 import (
 	"errors"
+	"io"
+	"log"
+	"net/http"
+	"strconv"
+
 	"github.com/labstack/echo/v4"
 	"github.com/maoni/backend-takehome/internal/auth"
 	"github.com/maoni/backend-takehome/internal/payments"
 	"github.com/maoni/backend-takehome/internal/service"
 	"github.com/maoni/backend-takehome/internal/store"
-	"io"
-	"net/http"
-	"strconv"
 )
 
 type Server struct {
@@ -22,10 +24,39 @@ type Server struct {
 
 func New(b *service.BusinessService, a *service.AuthService, s *service.SubscriptionService, redisHealthy func() bool) *Server {
 	e := echo.New()
+	e.Use(recoverPanic)
+	e.Use(limitBody(1 << 20))
 	srv := &Server{Echo: e, Businesses: b, Auth: a, Subscriptions: s, RedisHealthy: redisHealthy}
 	srv.routes()
 	return srv
 }
+
+func recoverPanic(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("panic: %v", rec)
+				if !c.Response().Committed {
+					_ = c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+				}
+			}
+		}()
+		return next(c)
+	}
+}
+
+func limitBody(n int64) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			req := c.Request()
+			if req.Body != nil {
+				req.Body = http.MaxBytesReader(c.Response(), req.Body, n)
+			}
+			return next(c)
+		}
+	}
+}
+
 func (s *Server) routes() {
 	s.Echo.GET("/health", func(c echo.Context) error {
 		healthy := false
@@ -43,21 +74,31 @@ func (s *Server) routes() {
 	g.POST("/subscriptions/webhook", s.webhook)
 	g.GET("/subscriptions/:userID", s.getSubscription)
 }
+
 func (s *Server) getBusiness(c echo.Context) error {
 	b, err := s.Businesses.GetBusiness(c.Request().Context(), c.Param("id"))
 	if errors.Is(err, store.ErrNotFound) {
-		return c.JSON(404, map[string]string{"error": "business not found"})
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "business not found"})
 	}
 	if err != nil {
-		return c.JSON(500, map[string]string{"error": "internal error"})
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
-	return c.JSON(200, b)
+	return c.JSON(http.StatusOK, b)
 }
+
 func (s *Server) listReviews(c echo.Context) error {
 	page, _ := strconv.Atoi(c.QueryParam("page"))
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
-	return c.JSON(200, map[string]any{"data": s.Businesses.ListReviews(c.Param("id"), page, limit)})
+	reviews, err := s.Businesses.ListReviews(c.Request().Context(), c.Param("id"), page, limit)
+	if errors.Is(err, store.ErrNotFound) {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "business not found"})
+	}
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+	}
+	return c.JSON(http.StatusOK, map[string]any{"data": reviews})
 }
+
 func (s *Server) createReview(c echo.Context) error {
 	var req struct {
 		UserID string `json:"user_id"`
@@ -65,37 +106,43 @@ func (s *Server) createReview(c echo.Context) error {
 		Body   string `json:"body"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(400, map[string]string{"error": "invalid request"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 	r, err := s.Businesses.CreateReview(c.Request().Context(), c.Param("id"), req.UserID, req.Rating, req.Body)
-	if errors.Is(err, service.ErrInvalidRating) {
-		return c.JSON(400, map[string]string{"error": err.Error()})
+	if errors.Is(err, service.ErrInvalidRating) || errors.Is(err, service.ErrInvalidReview) {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
 	if errors.Is(err, store.ErrNotFound) {
-		return c.JSON(404, map[string]string{"error": "business not found"})
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "business not found"})
 	}
 	if err != nil {
-		return c.JSON(500, map[string]string{"error": "internal error"})
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
-	return c.JSON(201, r)
+	return c.JSON(http.StatusCreated, r)
 }
+
 func (s *Server) googleAuth(c echo.Context) error {
 	var req struct {
 		IDToken string `json:"id_token"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(400, map[string]string{"error": "invalid request"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 	u, err := s.Auth.SignInGoogle(c.Request().Context(), req.IDToken)
 	if err != nil {
-		status := http.StatusUnauthorized
 		if errors.Is(err, auth.ErrProviderUnavailable) {
-			status = http.StatusBadGateway
+			log.Printf("google auth: provider unavailable: %v", err)
+			return c.JSON(http.StatusBadGateway, map[string]string{"error": "identity provider unavailable"})
 		}
-		return c.JSON(status, map[string]string{"error": err.Error()})
+		if errors.Is(err, auth.ErrInvalidToken) || errors.Is(err, service.ErrSubjectMissing) || errors.Is(err, service.ErrEmailMissing) {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid identity token"})
+		}
+		log.Printf("google auth: %v", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
-	return c.JSON(200, map[string]any{"user": u})
+	return c.JSON(http.StatusOK, map[string]any{"user": u})
 }
+
 func (s *Server) initializeSubscription(c echo.Context) error {
 	var req struct {
 		UserID   string `json:"user_id"`
@@ -104,37 +151,42 @@ func (s *Server) initializeSubscription(c echo.Context) error {
 		Amount   int64  `json:"amount"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(400, map[string]string{"error": "invalid request"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 	resp, err := s.Subscriptions.Initialize(c.Request().Context(), req.UserID, req.Email, req.PlanCode, req.Amount)
 	if errors.Is(err, service.ErrInvalidSubscriptionRequest) {
-		return c.JSON(400, map[string]string{"error": err.Error()})
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
 	if err != nil {
-		return c.JSON(502, map[string]string{"error": err.Error()})
+		log.Printf("subscription initialize: %v", err)
+		return c.JSON(http.StatusBadGateway, map[string]string{"error": "payment provider unavailable"})
 	}
-	return c.JSON(200, resp)
+	return c.JSON(http.StatusOK, resp)
 }
+
 func (s *Server) webhook(c echo.Context) error {
 	body, err := io.ReadAll(io.LimitReader(c.Request().Body, 1<<20))
 	if err != nil {
-		return c.JSON(400, map[string]string{"error": "could not read body"})
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "could not read body"})
 	}
 	if err := s.Subscriptions.HandleWebhook(c.Request().Context(), body, c.Request().Header.Get("x-paystack-signature")); err != nil {
 		if errors.Is(err, payments.ErrInvalidSignature) {
-			return c.JSON(401, map[string]string{"error": "invalid signature"})
+			log.Printf("subscription webhook: invalid signature")
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid signature"})
 		}
-		return c.JSON(400, map[string]string{"error": err.Error()})
+		log.Printf("subscription webhook: %v", err)
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid webhook"})
 	}
-	return c.NoContent(200)
+	return c.NoContent(http.StatusOK)
 }
+
 func (s *Server) getSubscription(c echo.Context) error {
-	sub, err := s.Subscriptions.Store.GetSubscription(c.Param("userID"))
+	sub, err := s.Subscriptions.Get(c.Param("userID"))
 	if errors.Is(err, store.ErrNotFound) {
-		return c.JSON(404, map[string]string{"error": "subscription not found"})
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "subscription not found"})
 	}
 	if err != nil {
-		return c.JSON(500, map[string]string{"error": "internal error"})
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
-	return c.JSON(200, sub)
+	return c.JSON(http.StatusOK, sub)
 }

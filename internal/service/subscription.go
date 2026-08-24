@@ -20,6 +20,13 @@ type SubscriptionService struct {
 	Provider payments.Provider
 }
 
+func (s *SubscriptionService) Get(userID string) (model.Subscription, error) {
+	if strings.TrimSpace(userID) == "" {
+		return model.Subscription{}, store.ErrNotFound
+	}
+	return s.Store.GetSubscription(userID)
+}
+
 func (s *SubscriptionService) Initialize(ctx context.Context, userID, email, plan string, amount int64) (payments.InitializeResponse, error) {
 	if strings.TrimSpace(userID) == "" || strings.TrimSpace(email) == "" || amount < 0 {
 		return payments.InitializeResponse{}, ErrInvalidSubscriptionRequest
