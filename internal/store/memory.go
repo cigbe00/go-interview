@@ -149,6 +149,17 @@ func (s *MemoryStore) GetSubscription(userID string) (model.Subscription, error)
 	}
 	return sub, nil
 }
+
+func (s *MemoryStore) GetSubscriptionByReference(ref string) (model.Subscription, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, sub := range s.subscriptions {
+		if sub.Reference == ref {
+			return sub, nil
+		}
+	}
+	return model.Subscription{}, ErrNotFound
+}
 func (s *MemoryStore) MarkEventProcessed(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
