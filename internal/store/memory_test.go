@@ -16,6 +16,17 @@ func TestSeededBusinessExistsInRawStore(t *testing.T) {
 	}
 }
 
+func TestBusinessLookupByDocumentedID(t *testing.T) {
+	st := store.NewMemoryStore()
+	b, err := st.GetBusiness("biz_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.ID != "biz_1" || b.Name != "Lagos Bistro" {
+		t.Fatalf("unexpected %+v", b)
+	}
+}
+
 func TestSeededUsersExistForReviewAuthors(t *testing.T) {
 	st := store.NewMemoryStore()
 	users, err := st.GetUsers()
