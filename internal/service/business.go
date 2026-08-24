@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
 	"github.com/maoni/backend-takehome/internal/cache"
 	"github.com/maoni/backend-takehome/internal/model"
 	"github.com/maoni/backend-takehome/internal/store"
-	"time"
 )
 
 var ErrInvalidRating = errors.New("rating must be between 1 and 5")
@@ -39,12 +40,18 @@ func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID s
 	if rating < 1 || rating > 5 {
 		return model.Review{}, ErrInvalidRating
 	}
-	if _, err := s.Store.GetBusinessRaw(businessID); err != nil {
+	b, err := s.Store.GetBusinessRaw(businessID);
+	if err != nil {
 		return model.Review{}, err
 	}
 	r := model.Review{ID: fmt.Sprintf("rev_%d", time.Now().UnixNano()), BusinessID: businessID, UserID: userID, Rating: rating, Body: body, CreatedAt: time.Now().UTC()}
 	if err := s.Store.SaveReview(r); err != nil {
 		return model.Review{}, err
+	}
+	if s.Cache != nil {
+		count, avg := s.Store.ReviewStats(b.ID)
+		b.ReviewCount, b.Average = count, avg
+		_ = s.Cache.SetBusiness(ctx, b, s.CacheTTL)
 	}
 	return r, nil
 }

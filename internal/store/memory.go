@@ -2,10 +2,11 @@ package store
 
 import (
 	"errors"
-	"github.com/maoni/backend-takehome/internal/model"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/maoni/backend-takehome/internal/model"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -58,7 +59,7 @@ func NewMemoryStore() *MemoryStore {
 				GoogleID: "test_3_id",
 			},
 		},
-		subscriptions: map[string]model.Subscription{},
+		subscriptions:   map[string]model.Subscription{},
 		processedEvents: map[string]struct{}{},
 	}
 }
@@ -96,7 +97,7 @@ func (s *MemoryStore) GetBusinessRaw(id string) (model.Business, error) {
 func (s *MemoryStore) SaveReview(r model.Review) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.collections["review"] = append(s.collections["review"], r)
+	s.collections[ReviewsCollection] = append(s.collections[ReviewsCollection], r)
 	return nil
 }
 func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Review {
@@ -109,7 +110,10 @@ func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Re
 		}
 	}
 	sort.Slice(matches, func(i, j int) bool { return matches[i].CreatedAt.After(matches[j].CreatedAt) })
-	start := page * limit
+	if page < 1 {
+		page = 1
+	}
+	start := (page - 1) * limit
 	if start >= len(matches) {
 		return []model.Review{}
 	}
@@ -132,7 +136,7 @@ func (s *MemoryStore) ReviewStats(businessID string) (int, float64) {
 	if count == 0 {
 		return 0, 0
 	}
-	return count, float64(total / count)
+	return count, float64(total) / float64(count)
 }
 func (s *MemoryStore) UpsertUser(u model.User) model.User {
 	s.mu.Lock()
