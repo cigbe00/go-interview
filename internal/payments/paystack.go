@@ -67,10 +67,10 @@ func (p *PaystackClient) Initialize(ctx context.Context, request InitializeReque
 		Reference string `json:"reference"`
 		Metadata  string `json:"metadata"`
 	}{
-		request.Email, 
-		request.Amount, 
-		request.PlanCode, 
-		request.Reference, 
+		request.Email,
+		request.Amount,
+		request.PlanCode,
+		request.Reference,
 		string(metadata),
 	}
 	body, err := json.Marshal(payload)

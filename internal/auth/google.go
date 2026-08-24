@@ -30,7 +30,6 @@ type GoogleVerifier struct {
 	HTTPClient   *http.Client
 }
 
-
 func (g *GoogleVerifier) Verify(ctx context.Context, idToken string) (*Identity, error) {
 	idToken = strings.TrimSpace(idToken)
 	if idToken == "" {
@@ -72,13 +71,13 @@ func (g *GoogleVerifier) Verify(ctx context.Context, idToken string) (*Identity,
 	}
 
 	var payload struct {
-		Aud           string      `json:"aud"`
-		Iss           string      `json:"iss"`
-		Sub           string      `json:"sub"`
-		Email         string      `json:"email"`
-		EmailVerified any `json:"email_verified"`
-		Name          string      `json:"name"`
-		Exp           any `json:"exp"`
+		Aud           string `json:"aud"`
+		Iss           string `json:"iss"`
+		Sub           string `json:"sub"`
+		Email         string `json:"email"`
+		EmailVerified any    `json:"email_verified"`
+		Name          string `json:"name"`
+		Exp           any    `json:"exp"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
