@@ -32,6 +32,12 @@ func New(b *service.BusinessService, a *service.AuthService, s *service.Subscrip
 	e := echo.New()
 	e.Use(middleware.RequestID())
 	e.Use(requestLogger(logger))
+	e.Use(middleware.RecoverWithConfig(middleware.RecoverConfig{
+		LogErrorFunc: func(c echo.Context, err error, stack []byte) error {
+			logger.ErrorContext(c.Request().Context(), "panic recovered", "request_id", c.Response().Header().Get(echo.HeaderXRequestID), "error", err, "stack", string(stack))
+			return err
+		},
+	}))
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
@@ -111,7 +117,7 @@ func (s *Server) createReview(c echo.Context) error {
 		return c.JSON(400, map[string]string{"error": "invalid request"})
 	}
 	r, err := s.Businesses.CreateReview(c.Request().Context(), c.Param("id"), req.UserID, req.Rating, req.Body)
-	if errors.Is(err, service.ErrInvalidRating) {
+	if errors.Is(err, service.ErrInvalidRating) || errors.Is(err, service.ErrInvalidReview) {
 		return c.JSON(400, map[string]string{"error": err.Error()})
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -132,10 +138,13 @@ func (s *Server) googleAuth(c echo.Context) error {
 	u, err := s.Auth.SignInGoogle(c.Request().Context(), req.IDToken)
 	if err != nil {
 		status := http.StatusUnauthorized
+		message := "invalid identity token"
 		if errors.Is(err, auth.ErrProviderUnavailable) {
 			status = http.StatusBadGateway
+			message = "identity provider unavailable"
+			s.Logger.ErrorContext(c.Request().Context(), "google authentication provider unavailable", "error", err)
 		}
-		return c.JSON(status, map[string]string{"error": err.Error()})
+		return c.JSON(status, map[string]string{"error": message})
 	}
 	return c.JSON(200, map[string]any{"user": u})
 }
@@ -155,7 +164,7 @@ func (s *Server) initializeSubscription(c echo.Context) error {
 	}
 	if err != nil {
 		s.Logger.ErrorContext(c.Request().Context(), "paystack initialization failed", "user_id", req.UserID, "plan_code", req.PlanCode, "error", err)
-		return c.JSON(502, map[string]string{"error": err.Error()})
+		return c.JSON(502, map[string]string{"error": "payment provider unavailable"})
 	}
 	return c.JSON(200, resp)
 }
@@ -170,7 +179,7 @@ func (s *Server) webhook(c echo.Context) error {
 			return c.JSON(401, map[string]string{"error": "invalid signature"})
 		}
 		s.Logger.WarnContext(c.Request().Context(), "paystack webhook rejected", "error", err)
-		return c.JSON(400, map[string]string{"error": err.Error()})
+		return c.JSON(400, map[string]string{"error": "invalid webhook"})
 	}
 	return c.NoContent(200)
 }

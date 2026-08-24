@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -39,5 +40,23 @@ func TestBusinessServiceInvalidatesCachedBusinessAfterReview(t *testing.T) {
 	}
 	if got.Average != 4.5 {
 		t.Fatalf("average mismatch: got %v want 4.5", got.Average)
+	}
+}
+
+func TestCreateReviewValidatesRequiredFields(t *testing.T) {
+	svc := &service.BusinessService{Store: store.NewMemoryStore()}
+	tests := []struct {
+		name, userID, body string
+	}{
+		{"missing user", " ", "useful review"},
+		{"missing body", "user_1", "  "},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := svc.CreateReview(context.Background(), "biz_1", test.userID, 5, test.body)
+			if !errors.Is(err, service.ErrInvalidReview) {
+				t.Fatalf("expected invalid review, got %v", err)
+			}
+		})
 	}
 }

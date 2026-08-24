@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/maoni/backend-takehome/internal/cache"
@@ -13,6 +14,7 @@ import (
 )
 
 var ErrInvalidRating = errors.New("rating must be between 1 and 5")
+var ErrInvalidReview = errors.New("user_id and body are required")
 
 type BusinessService struct {
 	Store    *store.MemoryStore
@@ -43,6 +45,11 @@ func (s *BusinessService) GetBusiness(ctx context.Context, id string) (model.Bus
 	return b, nil
 }
 func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID string, rating int, body string) (model.Review, error) {
+	userID = strings.TrimSpace(userID)
+	body = strings.TrimSpace(body)
+	if userID == "" || body == "" {
+		return model.Review{}, ErrInvalidReview
+	}
 	if rating < 1 || rating > 5 {
 		return model.Review{}, ErrInvalidRating
 	}
