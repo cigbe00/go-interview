@@ -24,3 +24,26 @@ func TestSubscriptionInitializePersistsPendingState(t *testing.T) {
 		t.Fatalf("unexpected %+v", sub)
 	}
 }
+
+func TestSubscriptionHandleWebhookTwiceIgnoresSecond(t *testing.T) {
+	st := store.NewMemoryStore()
+	p := payments.FakeProvider{Event: payments.WebhookEvent{ID: "evt_1", UserID: "user_1", Status: "success", Reference: "ref_1", PlanCode: "PLN_x"}}
+	svc := service.SubscriptionService{Store: st, Provider: p}
+
+	body := []byte(`{"event":"charge.success"}`)
+
+	if err := svc.HandleWebhook(context.Background(), body, "any-signature"); err != nil {
+		t.Fatalf("first call: unexpected error: %v", err)
+	}
+	if err := svc.HandleWebhook(context.Background(), body, "any-signature"); err != nil {
+		t.Fatalf("second call: unexpected error: %v", err)
+	}
+
+	sub, err := st.GetSubscription("user_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sub.Status != "success" || sub.Reference != "ref_1" {
+		t.Fatalf("unexpected subscription state: %+v", sub)
+	}
+}

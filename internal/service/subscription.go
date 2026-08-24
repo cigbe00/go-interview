@@ -41,7 +41,7 @@ func (s *SubscriptionService) HandleWebhook(ctx context.Context, body []byte, si
 	if !s.Store.MarkEventProcessed(event.ID) {
 		return nil
 	}
-	userID := event.Email
+	userID := event.UserID
 	s.Store.PutSubscription(model.Subscription{UserID: userID, Status: event.Status, Reference: event.Reference, PlanCode: event.PlanCode, LastEventID: event.ID, UpdatedAt: time.Now().UTC()})
 	return nil
 }
