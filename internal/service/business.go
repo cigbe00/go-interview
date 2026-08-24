@@ -39,12 +39,16 @@ func (s *BusinessService) CreateReview(ctx context.Context, businessID, userID s
 	if rating < 1 || rating > 5 {
 		return model.Review{}, ErrInvalidRating
 	}
-	if _, err := s.Store.GetBusinessRaw(businessID); err != nil {
+	b, err := s.Store.GetBusinessRaw(businessID)
+	if err != nil {
 		return model.Review{}, err
 	}
-	r := model.Review{ID: fmt.Sprintf("rev_%d", time.Now().UnixNano()), BusinessID: businessID, UserID: userID, Rating: rating, Body: body, CreatedAt: time.Now().UTC()}
+	r := model.Review{ID: fmt.Sprintf("rev_%d", time.Now().UnixNano()), BusinessID: b.ID, UserID: userID, Rating: rating, Body: body, CreatedAt: time.Now().UTC()}
 	if err := s.Store.SaveReview(r); err != nil {
 		return model.Review{}, err
+	}
+	if s.Cache != nil {
+		_ = s.Cache.DeleteBusiness(ctx, b.ID)
 	}
 	return r, nil
 }
