@@ -113,15 +113,15 @@ func (s *MemoryStore) ListReviews(businessID string, page, limit int) []model.Re
 	if page < 1 {
 		page = 1
 	}
-	start := (page - 1) * limit
-	if start >= len(matches) {
+	offset := (page - 1) * limit
+	if offset >= len(matches) {
 		return []model.Review{}
 	}
-	end := start + limit
+	end := offset + limit
 	if end > len(matches) {
 		end = len(matches)
 	}
-	return append([]model.Review(nil), matches[start:end]...)
+	return append([]model.Review(nil), matches[offset:end]...)
 }
 func (s *MemoryStore) ReviewStats(businessID string) (int, float64) {
 	s.mu.RLock()

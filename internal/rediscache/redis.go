@@ -36,7 +36,17 @@ func (r *BusinessCache) GetBusiness(ctx context.Context, id string) (model.Busin
 	return b, true, nil
 }
 
+func validateBusinessTTL(ttl time.Duration) error {
+	if ttl <= 0 {
+		return fmt.Errorf("invalid business cache ttl: %s", ttl)
+	}
+	return nil
+}
+
 func (r *BusinessCache) SetBusiness(ctx context.Context, b model.Business, ttl time.Duration) error {
+	if err := validateBusinessTTL(ttl); err != nil {
+		return err
+	}
 	raw, err := json.Marshal(b)
 	if err != nil {
 		return err
