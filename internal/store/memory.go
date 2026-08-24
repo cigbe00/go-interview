@@ -78,7 +78,7 @@ func (s *MemoryStore) GetBusiness(id string) (model.Business, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, b := range s.businesses {
-		if b.Slug == id {
+		if b.ID == id {
 			return b, nil
 		}
 	}
